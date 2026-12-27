@@ -2,9 +2,8 @@ services:
   ask4me:
     # 多架构镜像（linux/amd64 + linux/arm64），x86 服务器自动拉 amd64。
     # 不要加 platform:，否则会把 x86 强行跑成 arm64 模拟。
-    image: ghcr.io/easychen/ask4me@sha256:a7495b826313d7b2c3b2b912b6c62603dd0201e2ff253f193017c34ccab59bcf
-    # slim 版（scratch，无 shell，UID 65532，体积约 6MB）：
-    # image: ghcr.io/easychen/ask4me@sha256:df8e9c512a2af1b346f19e7bb34a8e0428ac1f8bc2d953a0c3cd4d0fa462b446
+    image: ghcr.io/easychen/ask4me@sha256:3cfc97ad1283c8d0d21a6df011bc1bc93c66dac55a627800348dc7d2ed741c9c
+    # 或使用标签：image: ghcr.io/easychen/ask4me:0.3.0
 
     container_name: ask4me
     restart: unless-stopped
