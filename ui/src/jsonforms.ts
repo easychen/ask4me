@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import { JsonForms } from "@jsonforms/react";
 import { vanillaCells, vanillaRenderers } from "@jsonforms/vanilla-renderers";
 import {
+  BooleanToggleRenderer,
+  booleanToggleTester,
+} from "./renderers/BooleanToggleRenderer";
+import {
   CollapsibleGroupRenderer,
   collapsibleGroupTester,
 } from "./renderers/CollapsibleGroupRenderer";
@@ -14,9 +18,11 @@ import {
   LongTextDisplayRenderer,
   longTextDisplayTester,
 } from "./renderers/LongTextDisplayRenderer";
+export { renderMarkdown, renderBodyElement, enhanceMarkdownTables } from "./renderers/markdown";
 
 const renderers = [
   ...vanillaRenderers,
+  { tester: booleanToggleTester, renderer: BooleanToggleRenderer },
   { tester: collapsibleGroupTester, renderer: CollapsibleGroupRenderer },
   { tester: longLabelTester, renderer: LongLabelRenderer },
   { tester: longTextDisplayTester, renderer: LongTextDisplayRenderer },

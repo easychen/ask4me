@@ -735,8 +735,9 @@ func (s *server) buildServerChanMessage(ar askRequest, interactionURL, sendkey s
 			if encrypted {
 				btnLabel = "打开加密页面"
 			}
+			hasJsonForms := ar.JsonForms != nil && len(bytes.TrimSpace(ar.JsonForms.Schema)) > 0
 			btnStyle := "primary"
-			if hasActionButtons {
+			if hasActionButtons && !hasJsonForms {
 				btnStyle = "default"
 			}
 			if btnMD, ok := makeInteractionButtonMarkdown(interactionURL, btnLabel, btnStyle); ok {

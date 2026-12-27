@@ -3,14 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/jsonforms.ts --bundle --minify --format=iife --global-name=Ask4MeJsonForms --target=es2020 --outfile=dist/jsonforms.bundle.js && esbuild src/e2ee.ts --bundle --minify --format=iife --global-name=Ask4MeE2EE --target=es2020 --outfile=dist/e2ee.bundle.js"
+    "build": "esbuild src/jsonforms.ts --bundle --minify --format=iife --global-name=Ask4MeJsonForms --target=es2020 --outfile=dist/jsonforms.bundle.js && esbuild src/e2ee.ts --bundle --minify --format=iife --global-name=Ask4MeE2EE --target=es2020 --outfile=dist/e2ee.bundle.js && esbuild src/markdown-entry.ts --bundle --minify --format=iife --global-name=Ask4MeMarkdown --target=es2020 --outfile=dist/markdown.bundle.js"
   },
   "dependencies": {
     "@jsonforms/core": "^3.5.1",
     "@jsonforms/react": "^3.5.1",
     "@jsonforms/vanilla-renderers": "^3.5.1",
-    "dompurify": "^3.4.2",
-    "marked": "^18.0.3",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },

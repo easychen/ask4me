@@ -49,26 +49,24 @@ const Component = ({ uischema, visible }: any) => {
       : undefined;
 
   const useMarkdown = opts.markdown === true;
-  const blockStyle: React.CSSProperties = {
-    ...(useMarkdown ? {} : { whiteSpace: "pre-wrap" }),
-    lineHeight: 1.6,
-    color: "#374151",
-    ...(maxHeight !== undefined ? { maxHeight, overflow: "auto" } : {}),
-  };
+  const scrollStyle: React.CSSProperties | undefined =
+    maxHeight !== undefined ? { maxHeight, overflowY: "auto" } : undefined;
 
-  const renderBody = (extraStyle?: React.CSSProperties) => {
-    const style = { ...blockStyle, ...(extraStyle || {}) };
+  const renderBody = () => {
     if (useMarkdown) {
       return (
         <div
-          className="jsonforms-long-label markdown-body"
-          style={style}
+          className="jsonforms-long-label ask-long-label markdown-body"
+          style={scrollStyle}
           dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }}
         />
       );
     }
     return (
-      <div className="jsonforms-long-label" style={style}>
+      <div
+        className="jsonforms-long-label ask-long-label ask-pre-wrap"
+        style={scrollStyle}
+      >
         {text}
       </div>
     );
@@ -78,31 +76,16 @@ const Component = ({ uischema, visible }: any) => {
     const summaryText = opts.summary ?? "详情";
     return (
       <details
-        className="jsonforms-collapsible-label"
+        className="jsonforms-collapsible-label ask-collapsible"
         open={opts.defaultOpen === true}
-        style={{
-          border: "1px solid #e5e7eb",
-          borderRadius: 6,
-          padding: "6px 10px",
-          margin: "8px 0",
-        }}
       >
-        <summary
-          style={{
-            cursor: "pointer",
-            fontWeight: 600,
-            padding: "4px 0",
-            userSelect: "none",
-          }}
-        >
-          {summaryText}
-        </summary>
-        {renderBody({ paddingTop: 8 })}
+        <summary className="ask-collapsible-summary">{summaryText}</summary>
+        <div className="ask-collapsible-body">{renderBody()}</div>
       </details>
     );
   }
 
-  return renderBody();
+  return <div className="ask-label-card">{renderBody()}</div>;
 };
 
 export const LongLabelRenderer = withJsonFormsLayoutProps(Component);

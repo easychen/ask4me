@@ -349,3 +349,64 @@ func TestSendNotificationUsesInjectedSenderWithActionMotion(t *testing.T) {
 		t.Fatalf("gotDesp missing ActionMotion button: %s", gotDesp)
 	}
 }
+
+func TestJsonFormsInteractionButtonStaysPrimaryWithExtraActionMotion(t *testing.T) {
+	s := &server{cfg: Config{BaseURL: "https://ask.example.com", APIKey: "k"}}
+	ar := askRequest{
+		Title:                  "复杂审批",
+		Body:                   "请填表",
+		ServerChanActionMotion: true,
+		ActionMotion: []actionMotionSpec{
+			{Kind: "https", Label: "查看日志", URL: "https://example.com/logs", ParamPlace: "hash", Style: "default"},
+		},
+	}
+	ar.JsonForms = &struct {
+		Schema      json.RawMessage `json:"schema"`
+		UISchema    json.RawMessage `json:"uischema"`
+		Data        json.RawMessage `json:"data"`
+		SubmitLabel string          `json:"submit_label"`
+		Renderer    string          `json:"renderer"`
+	}{
+		Schema: json.RawMessage(`{"type":"object","properties":{"ok":{"type":"boolean"}}}`),
+	}
+	msg := s.buildServerChanMessage(ar, "https://ask.example.com/r/req_jf/?k=TOK", "scx-1-AbCdEfGhIjKlMnOpQrStUvWx")
+	want := "[打开交互页面](https://ask.example.com/r/req_jf/?k=TOK#sc.button=1&sc.style=primary&sc.icon=external-link)"
+	if !strings.Contains(msg, want) {
+		t.Fatalf("jsonforms interaction button should stay primary:\ngot:\n%s\nwant:\n%s", msg, want)
+	}
+}
+
+func TestPageTemplateIncludesMarkdownAndThemeStyles(t *testing.T) {
+	var buf bytes.Buffer
+	if err := pageTpl.Execute(&buf, htmlData{
+		Title:     "Test",
+		Body:      "**hello**",
+		Token:     "tok",
+		JsonForms: false,
+	}); err != nil {
+		t.Fatalf("execute non-jsonforms template: %v", err)
+	}
+	nonJF := buf.String()
+	for _, want := range []string{".markdown-body", ".md-table-wrap", "/static/markdown.bundle.js", "ask-theme-toggle", "renderBody()", "button.ask-theme-btn", "readpush-viewer-stage", "enhanceMarkdownTables"} {
+		if !strings.Contains(nonJF, want) {
+			t.Fatalf("non-jsonforms HTML missing %q", want)
+		}
+	}
+	if strings.Contains(nonJF, "/static/jsonforms.bundle.js") {
+		t.Fatal("non-jsonforms page should not load jsonforms.bundle.js")
+	}
+
+	buf.Reset()
+	if err := pageTpl.Execute(&buf, htmlData{
+		Title:     "JF",
+		Body:      "desc",
+		Token:     "tok",
+		JsonForms: true,
+	}); err != nil {
+		t.Fatalf("execute jsonforms template: %v", err)
+	}
+	jf := buf.String()
+	if !strings.Contains(jf, "/static/jsonforms.bundle.js") || strings.Contains(jf, "/static/markdown.bundle.js") {
+		t.Fatal("jsonforms page should load jsonforms.bundle.js without duplicate markdown.bundle.js")
+	}
+}

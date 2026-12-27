@@ -41,33 +41,13 @@ const Component = ({
       ? opts.maxHeight
       : undefined;
 
-  const contentStyle: React.CSSProperties = {
-    paddingTop: 8,
-    ...(maxHeight !== undefined ? { maxHeight, overflow: "auto" } : {}),
-  };
+  const contentStyle: React.CSSProperties | undefined =
+    maxHeight !== undefined ? { maxHeight, overflowY: "auto" } : undefined;
 
   return (
-    <details
-      className="jsonforms-collapsible-group"
-      open={defaultOpen}
-      style={{
-        border: "1px solid #e5e7eb",
-        borderRadius: 6,
-        padding: "6px 10px",
-        margin: "8px 0",
-      }}
-    >
-      <summary
-        style={{
-          cursor: "pointer",
-          fontWeight: 600,
-          padding: "4px 0",
-          userSelect: "none",
-        }}
-      >
-        {layout.label || ""}
-      </summary>
-      <div style={contentStyle}>
+    <details className="jsonforms-collapsible-group ask-collapsible" open={defaultOpen}>
+      <summary className="ask-collapsible-summary">{layout.label || "更多选项"}</summary>
+      <div className="ask-collapsible-body" style={contentStyle}>
         {(layout.elements || []).map((child, idx) => (
           <ResolvedJsonFormsDispatch
             key={`${path || "root"}-collapsible-${idx}`}
