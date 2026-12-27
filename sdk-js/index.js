@@ -1,4 +1,14 @@
 import { preparePayload, decryptResult, deriveKey } from "./e2ee.js";
+export {
+  buildActionHref,
+  buildActionMarkdown,
+  appendActionMarkdown,
+  normalizeActionIcon,
+  isBlockedActionHost,
+  ACTION_ICON_WHITELIST,
+  ACTION_STYLES,
+  ACTION_FLAGS
+} from "./action-motion.js";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

@@ -19,7 +19,9 @@ function printHelp() {
       "  --body <string>      Body",
       "  --mcd <string>       MCD",
       "  --expires <seconds>  expires_in_seconds",
-      "  --notify-sendkey <s> ServerChan SendKey for this request (multi-user mode)",
+      "  --notify-sendkey <s> ServerChan SendKey for this request (scx-... / sctp... / SCT...)",
+      "  --action-links       Enable ServerChan Action Links (auto ActionMotion on Max scx-...)",
+      "  --action-motion      Force ServerChan Max ActionMotion buttons (sccall:// + https #fragment)",
       "  --apprise-url <url>  Apprise URL for this request; repeatable",
       "  --e2ee-password <p>  Encrypt this request end-to-end (or set ASK4ME_E2EE_PASSWORD)",
       "  --json               Print final result as JSON",
@@ -50,6 +52,8 @@ function normalizeArgv(argv) {
     "host",
     "key",
     "notify-sendkey",
+    "action-links",
+    "action-motion",
     "apprise-url",
     "e2ee-password"
   ]);
@@ -75,6 +79,8 @@ async function main() {
       mcd: { type: "string" },
       expires: { type: "string" },
       "notify-sendkey": { type: "string" },
+      "action-links": { type: "boolean" },
+      "action-motion": { type: "boolean" },
       "apprise-url": { type: "string", multiple: true },
       "e2ee-password": { type: "string" },
       json: { type: "boolean" },
@@ -109,6 +115,8 @@ async function main() {
     ...(values.body ? { body: values.body } : {}),
     ...(values.mcd ? { mcd: values.mcd } : {}),
     ...(expiresInSeconds ? { expires_in_seconds: expiresInSeconds } : {}),
+    ...(values["action-links"] ? { serverchan_action_links: true } : {}),
+    ...(values["action-motion"] ? { serverchan_action_motion: true } : {}),
     ...(Object.keys(notify).length > 0 ? { notify } : {})
   };
 

@@ -1,13 +1,20 @@
 {
   "name": "ask4me-sdk",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
-    "./e2ee.js": "./e2ee.js"
+    "./e2ee.js": "./e2ee.js",
+    "./action-motion.js": "./action-motion.js"
   },
+  "files": [
+    "index.js",
+    "e2ee.js",
+    "action-motion.js",
+    "demo.js"
+  ],
   "engines": {
     "node": ">=18"
   }

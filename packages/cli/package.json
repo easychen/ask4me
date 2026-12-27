@@ -1,13 +1,13 @@
 {
   "name": "ask4me-cli",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "bin": {
     "ask4me-cli": "bin/ask4me-cli.js"
   },
   "dependencies": {
-    "ask4me-sdk": "^0.2.4"
+    "ask4me-sdk": "^0.3.0"
   },
   "engines": {
     "node": ">=18"

@@ -505,15 +505,20 @@ type askRequest struct {
 		SubmitLabel string          `json:"submit_label"`
 		Renderer    string          `json:"renderer"`
 	} `json:"jsonforms"`
-	Notify                *notifySpec `json:"notify"`
-	E2EE                  *e2eeSpec   `json:"e2ee"`
-	ExpiresInSeconds      int         `json:"expires_in_seconds"`
-	ServerChanActionLinks bool        `json:"serverchan_action_links"`
+	Notify                 *notifySpec        `json:"notify"`
+	E2EE                   *e2eeSpec          `json:"e2ee"`
+	ExpiresInSeconds       int                `json:"expires_in_seconds"`
+	ServerChanActionLinks  bool               `json:"serverchan_action_links"`
+	ServerChanActionMotion bool               `json:"serverchan_action_motion"`
+	ActionMotion           []actionMotionSpec `json:"action_motion,omitempty"`
 }
 
 type buttonSpec struct {
 	Label string
 	Value string
+	Style string
+	Icon  string
+	Title string
 }
 
 type inputSpec struct {
@@ -531,7 +536,7 @@ var (
 	reButtonsStart = regexp.MustCompile(`^\s*:::\s*buttons\s*$`)
 	reInputStart   = regexp.MustCompile(`^\s*:::\s*input\b(.*)$`)
 	reBlockEnd     = regexp.MustCompile(`^\s*:::\s*$`)
-	reButtonLine   = regexp.MustCompile(`^\s*-\s*\[(.*?)\]\((.*?)\)\s*$`)
+	reButtonLine   = regexp.MustCompile(`^\s*-\s*\[(.*?)\]\(([^)\s]+)\)(.*)$`)
 	reAttr         = regexp.MustCompile(`(\w+)\s*=\s*"([^"]*)"`)
 )
 
@@ -548,8 +553,22 @@ func parseMCD(mcd string) mcdSpec {
 			if m := reButtonLine.FindStringSubmatch(ln); m != nil {
 				label := strings.TrimSpace(m[1])
 				value := strings.TrimSpace(m[2])
+				attrs := m[3]
 				if label != "" && value != "" {
-					spec.Buttons = append(spec.Buttons, buttonSpec{Label: label, Value: value})
+					btn := buttonSpec{Label: label, Value: value}
+					for _, am := range reAttr.FindAllStringSubmatch(attrs, -1) {
+						k := strings.ToLower(am[1])
+						v := strings.TrimSpace(am[2])
+						switch k {
+						case "style":
+							btn.Style = normalizeActionStyle(v)
+						case "icon":
+							btn.Icon = normalizeActionIcon(v)
+						case "title":
+							btn.Title = v
+						}
+					}
+					spec.Buttons = append(spec.Buttons, btn)
 				}
 			}
 			continue
@@ -621,6 +640,10 @@ var pageTpl = template.Must(template.New("page").Parse(`<!doctype html>
     .row{margin-top:16px;}
     button{padding:10px 14px;border-radius:10px;border:1px solid #d0d7de;background:#fff;cursor:pointer;margin:6px 6px 0 0;}
     button:hover{background:#f6f8fa;}
+    button.btn-primary{background:#1f6feb;border-color:#1f6feb;color:#fff;}
+    button.btn-primary:hover{background:#1a60d6;}
+    button.btn-danger{background:#cf222e;border-color:#cf222e;color:#fff;}
+    button.btn-danger:hover{background:#a40e26;}
     input[type="text"]{width:100%;padding:10px;border:1px solid #d0d7de;border-radius:10px;}
     #app label{display:block;margin:12px 0 6px;font-weight:600;}
     #app input,#app select,#app textarea{width:100%;padding:10px;border:1px solid #d0d7de;border-radius:10px;box-sizing:border-box;}
@@ -678,7 +701,7 @@ var pageTpl = template.Must(template.New("page").Parse(`<!doctype html>
             {{range .Buttons}}
               <form method="post" style="display:inline" action="./submit?k={{urlquery $.Token}}">
                 <input type="hidden" name="action" value="{{.Value}}"/>
-                <button type="submit">{{.Label}}</button>
+                <button type="submit"{{if .Style}} class="btn-{{.Style}}"{{end}}>{{.Label}}</button>
               </form>
             {{end}}
           </div>
@@ -825,10 +848,11 @@ var pageTpl = template.Must(template.New("page").Parse(`<!doctype html>
 </html>`))
 
 type server struct {
-	cfg     Config
-	db      *store
-	hub     *runtimeHub
-	tenants *tenantRegistry
+	cfg            Config
+	db             *store
+	hub            *runtimeHub
+	tenants        *tenantRegistry
+	sendServerChan func(sendkey, title, desp string, options *serverchan_sdk.ScSendOptions) (*serverchan_sdk.ScSendResponse, error)
 }
 
 func (s *server) auth(next http.Handler) http.Handler {
@@ -1007,6 +1031,7 @@ func parseAskRequestFromHTTP(r *http.Request) (askRequest, error) {
 		ar.MCD = q.Get("mcd")
 		ar.ExpiresInSeconds, _ = strconv.Atoi(strings.TrimSpace(q.Get("expires_in_seconds")))
 		ar.ServerChanActionLinks = parseBoolQuery(q.Get("serverchan_action_links"))
+		ar.ServerChanActionMotion = parseBoolQuery(q.Get("serverchan_action_motion"))
 	default:
 		return askRequest{}, errors.New("method not allowed")
 	}
@@ -1041,6 +1066,11 @@ func normalizeAskRequest(ar *askRequest) (int, error) {
 		ar.JsonForms.Renderer = strings.TrimSpace(ar.JsonForms.Renderer)
 		if ar.JsonForms.Renderer == "" {
 			ar.JsonForms.Renderer = "vanilla"
+		}
+	}
+	for i, am := range ar.ActionMotion {
+		if _, err := buildActionMotionHref(am); err != nil {
+			return 0, fmt.Errorf("invalid action_motion[%d]: %w", i, err)
 		}
 	}
 	expiresIn := ar.ExpiresInSeconds
@@ -1547,34 +1577,16 @@ func formatShellCommand(bin string, args []string) string {
 func (s *server) sendNotification(ctx context.Context, requestID string, ar askRequest, interactionURL string, ch notifyChannel) {
 	msg := s.notificationBody(ar)
 	title := s.notificationTitle(ar)
-	encrypted := s.e2eeActive(ar)
 
 	sendkey := strings.TrimSpace(ch.ServerChanSendKey)
 	if sendkey != "" {
-		if ar.ServerChanActionLinks && !encrypted {
-			spec := parseMCD(ar.MCD)
-			if len(spec.Buttons) > 0 && (ar.JsonForms == nil || len(bytes.TrimSpace(ar.JsonForms.Schema)) == 0) {
-				actionLinks := make([]string, 0, len(spec.Buttons))
-				for _, b := range spec.Buttons {
-					link, ok := makeServerChanActionLink(interactionURL, b.Value)
-					if !ok {
-						actionLinks = nil
-						break
-					}
-					label := escapeMarkdownLinkText(b.Label)
-					title := sanitizeMarkdownLinkTitle(b.Label)
-					actionLinks = append(actionLinks, fmt.Sprintf("- [%s](%s \"%s\")", label, link, title))
-				}
-				if len(actionLinks) > 0 {
-					msg = msg + "\n\n" + "### Actions" + "\n\n" + strings.Join(actionLinks, "\n") + "\n---\n"
-				}
-			}
-		}
-		if interactionURL != "" {
-			msg = msg + "\n\n" + fmt.Sprintf("[%s](<%s>)", interactionURL, interactionURL)
-		}
+		msg = s.buildServerChanMessage(ar, interactionURL, sendkey)
 
-		resp, err := serverchan_sdk.ScSend(sendkey, title, msg, &serverchan_sdk.ScSendOptions{
+		sender := s.sendServerChan
+		if sender == nil {
+			sender = serverchan_sdk.ScSend
+		}
+		resp, err := sender(sendkey, title, msg, &serverchan_sdk.ScSendOptions{
 			Tags: "ask4me",
 		})
 		if err != nil {

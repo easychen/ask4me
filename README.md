@@ -58,7 +58,7 @@ At minimum you need:
 - `ASK4ME_BASE_URL`: externally accessible base URL used to build interaction links (sent via notifications)
 - `ASK4ME_API_KEY`: API auth key (required in single-user mode; ignored when `multi_user.enabled` is on — add the old key to `multi_user.auth.keys`; see “Multi-user / trial mode” below)
 - One of the notification channels (otherwise requests will quickly end with `notify.failed`):
-  - `ASK4ME_SERVERCHAN_SENDKEY`
+  - `ASK4ME_SERVERCHAN_SENDKEY` (supports ServerChan Max `scx-...`, ServerChan 3 `sctp...`, and Turbo `SCT...`)
   - or `ASK4ME_APPRISE_URLS`
 - `ASK4ME_TERMINAL_CACHE_SECONDS`: in-memory cache TTL (seconds) for the terminal result. If the client nonStream/SSE connection drops mid-way, you can reconnect with the same `request_id` within this TTL to fetch the terminal result; also used for short-term SSE lookups after subscribers disconnect.
 
@@ -181,7 +181,7 @@ curl -sS --max-time 120 -X POST 'https://your-domain.com/v1/ask' \
   -d '{
     "title": "Approve deploy",
     "body": "Please confirm.",
-    "notify": { "serverchan_sendkey": "SCT..." },
+    "notify": { "serverchan_sendkey": "scx-..." },
     "mcd": ":::buttons\n- [OK](ok)\n- [Later](later)\n:::"
   }'
 ```
@@ -298,7 +298,7 @@ Notes:
 - Provide either `mcd` or `jsonforms.schema`. If both are omitted, the server falls back to a default OK button.
 - `--max-time 120` is just an example to avoid waiting forever in your terminal. If you don’t open the notification and submit within 120 seconds, curl exits with a timeout. You can resume waiting with `request_id` (see below).
 - In nonStream mode the response does not include `interaction_url`; the interaction link is delivered via your notification channel.
-- ServerChan 3 can render clickable Action Links inside notification Markdown (no browser needed). To enable it, pass `serverchan_action_links=true` and make sure `ASK4ME_BASE_URL` is `https` (Action Link only supports converting `https` links to `sccallback://`).
+- ServerChan Max supports **ActionMotion buttons** (standalone-paragraph buttons, `sccall://` / `scopen://` / `https://` web buttons, `sc.style`, `sc.icon`, and `sc.title`). When sending with a Max SendKey (`scx-...`) and `serverchan_action_links=true` (or `serverchan_action_motion=true`), MCD buttons are rendered as ActionMotion buttons and the `https` interaction link uses `#sc.button=1` fragment syntax without altering `?k=`. Pass `serverchan_action_motion=true` to force ActionMotion even for legacy-takeover keys (`sctp...`/`SCT...`). ServerChan 3 keys with only `serverchan_action_links=true` keep the legacy `sccallback://` list syntax. Requires a public `https` `ASK4ME_BASE_URL`.
 
 Example response (returned after terminal state):
 
@@ -311,15 +311,32 @@ Example response (returned after terminal state):
 }
 ```
 
-Example: enable ServerChan 3 Action Links (POST):
+Example: enable ServerChan Max ActionMotion buttons (POST, with MCD button attributes `style` / `icon` / `title` and extra `action_motion` items):
 
 ```bash
 curl -sS --max-time 120 \
-  -X POST 'http://localhost:8080/v1/ask' \
+  -X POST 'https://your-domain.com/v1/ask' \
   -H 'Authorization: Bearer change-me' \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Ask4Me Demo","body":"Click a button to respond.","serverchan_action_links":true,"mcd":":::buttons\n- [OK](ok)\n- [Later](later)\n:::"}'
+  -d '{
+    "title": "Approve deploy",
+    "body": "Ship v2.0 to production?",
+    "serverchan_action_motion": true,
+    "mcd": ":::buttons\n- [Approve](approve) style=\"primary\" icon=\"check\" title=\"Approve release?\"\n- [Reject](reject) style=\"danger\" icon=\"zap\" title=\"Reject release?\"\n:::",
+    "action_motion": [
+      {
+        "kind": "https",
+        "label": "View changelog",
+        "url": "https://example.com/releases/v2.0?sig=abc",
+        "param_place": "hash",
+        "style": "default",
+        "icon": "globe"
+      }
+    ]
+  }'
 ```
+
+`action_motion` supports all three protocols: `sccall` (preserves `{{{sc:user_id}}}` / `{{{sc:user_name}}}` placeholders), `scopen` (`package` / `extras` / `fallback` / `market` / `action` / `component` / `flags`), and `https` (`param_place: "query" | "hash"`).
 
 ### 1b) POST with JSON Forms (schema-driven form)
 
@@ -704,6 +721,18 @@ console.log("request_id:", requestId);
 console.log("final:", result);
 ```
 
+The SDK also exports ActionMotion helpers (`buildActionHref`, `buildActionMarkdown`, `appendActionMarkdown`, also importable from `ask4me-sdk/action-motion.js`):
+
+```js
+import { appendActionMarkdown } from "ask4me-sdk";
+
+const body = appendActionMarkdown(
+  "Please confirm deploy",
+  { kind: "https", label: "View diff", url: "https://example.com/diff?sig=1", paramPlace: "hash", icon: "globe" },
+  { kind: "scopen", label: "Open Monitor", package: "com.example.monitor", style: "default", icon: "external-link" }
+);
+```
+
 ## CLI (ask4me-cli)
 
 Install:
@@ -723,8 +752,8 @@ In multi-user mode, pass the notification channel with the request:
 ```bash
 ask4me-cli -h https://your-domain.com -k a4m_trial2026_xxxxxxxxxxxxxxxx \
   --title 'Approve deploy' --body 'Please confirm.' \
-  --notify-sendkey 'SCT...'
-# or repeatable: --apprise-url 'schan://...'
+  --notify-sendkey 'scx-...' --action-motion
+# also supports sctp... / SCT..., or repeatable: --apprise-url 'schan://...'
 ```
 
 ## Build from source (optional)

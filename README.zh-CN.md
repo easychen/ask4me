@@ -61,7 +61,7 @@ cp .env.example .env
 - `ASK4ME_BASE_URL`：外部可访问的 base URL，用于拼接交互链接（会发到通知里）
 - `ASK4ME_API_KEY`：API 鉴权 key（单用户模式必填；开启 `multi_user.enabled` 后会被忽略，旧 key 要写进 `multi_user.auth.keys`；见下文“多用户 / 试用模式”）
 - 通知渠道二选一（否则请求会很快以 `notify.failed` 结束）：
-  - `ASK4ME_SERVERCHAN_SENDKEY`
+  - `ASK4ME_SERVERCHAN_SENDKEY`（支持 Server酱 Max `scx-...`、Server酱³ `sctp...`、Server酱 Turbo `SCT...`）
   - 或 `ASK4ME_APPRISE_URLS`
 - `ASK4ME_TERMINAL_CACHE_SECONDS`：终态结果的内存缓存时间（秒）。当客户端 nonStream/SSE 长连接中途断开时，可在这段时间内用同一个 `request_id` 再请求一次拿到终态结果；也用于 SSE 订阅者退出后的短期回查。
 
@@ -185,7 +185,7 @@ curl -sS --max-time 120 -X POST 'https://your-domain.com/v1/ask' \
   -d '{
     "title": "Approve deploy",
     "body": "Please confirm.",
-    "notify": { "serverchan_sendkey": "SCT..." },
+    "notify": { "serverchan_sendkey": "scx-..." },
     "mcd": ":::buttons\n- [OK](ok)\n- [Later](later)\n:::"
   }'
 ```
@@ -302,7 +302,7 @@ curl -sS --max-time 120 \
 - 请提供 `mcd` 或 `jsonforms.schema`。如果两者都没提供，服务端会降级成一个默认的 OK 按钮。
 - `--max-time 120` 是一个示例值：避免你在终端里“无限等”。如果 120 秒内你还没点开通知并提交，curl 会超时退出；你可以用 `request_id` 重新发起“续接等待”（见下文）。
 - nonStream 模式下，响应不会返回交互链接（interaction_url）；交互链接会通过通知渠道发到你手机/客户端。
-- Server酱 3 支持在通知 Markdown 里展示可点击的 Action Link（无需打开浏览器）。要启用该能力，请传 `serverchan_action_links=true`，并确保 `ASK4ME_BASE_URL` 为 `https`（Action Link 仅支持 https 链接替换为 `sccallback://`）。
+- Server酱 Max 支持 **ActionMotion 动作按钮**（独占段落大按钮、`sccall://` / `scopen://` / `https://` 网页按钮化、`sc.style` / `sc.icon` / `sc.title`）。使用 Max SendKey（`scx-...`）并传 `serverchan_action_links=true` 或 `serverchan_action_motion=true` 时，会自动按 ActionMotion 规范渲染大按钮（底部的交互页面链接也会通过 `#sc.button=1` 按钮化，不破坏 `?k=` 参数）；老 Key 接管到 Max 时可显式传 `serverchan_action_motion=true` 启用。Server酱³（`sctp...`）仅传 `serverchan_action_links=true` 时继续保持原有 `sccallback://` 列表语法兼容。要求 `ASK4ME_BASE_URL` 为公网 `https`。
 
 返回示例（终态后返回）：
 
@@ -315,15 +315,32 @@ curl -sS --max-time 120 \
 }
 ```
 
-启用 Server酱 3 Action Link 的示例（POST）：
+启用 Server酱 Max ActionMotion 动作按钮的示例（POST，支持 MCD 按钮属性 `style` / `icon` / `title`，以及附加 `action_motion` 数组）：
 
 ```bash
 curl -sS --max-time 120 \
-  -X POST 'http://localhost:8080/v1/ask' \
+  -X POST 'https://your-domain.com/v1/ask' \
   -H 'Authorization: Bearer change-me' \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Ask4Me Demo","body":"请点一个按钮回复。","serverchan_action_links":true,"mcd":":::buttons\n- [OK](ok)\n- [Later](later)\n:::"}'
+  -d '{
+    "title": "发布审批",
+    "body": "确认将 v2.0 发布到生产环境？",
+    "serverchan_action_motion": true,
+    "mcd": ":::buttons\n- [批准发布](approve) style=\"primary\" icon=\"check\" title=\"确认批准发布？\"\n- [拒绝](reject) style=\"danger\" icon=\"zap\" title=\"确认拒绝？\"\n:::",
+    "action_motion": [
+      {
+        "kind": "https",
+        "label": "查看变更清单",
+        "url": "https://example.com/releases/v2.0?sig=abc",
+        "param_place": "hash",
+        "style": "default",
+        "icon": "globe"
+      }
+    ]
+  }'
 ```
+
+`action_motion` 支持全部三种协议：`sccall`（支持 `{{{sc:user_id}}}` / `{{{sc:user_name}}}` 占位符）、`scopen`（支持 `package` / `extras` / `fallback` / `market` / `action` / `component` / `flags`）与 `https`（支持 `param_place: "query" | "hash"`）。
 
 ### 1b) 使用 JSON Forms（schema 驱动表单）
 
@@ -597,6 +614,7 @@ MCD 是“交互控件描述”。server 会把 `mcd` 存到数据库，并在�
 
 - `label`：按钮显示文本
 - `value`：按钮提交值，最终会出现在终态结果的 `data.action`
+- 可选尾部属性（用于 Server酱 Max ActionMotion 与交互页样式）：`style="primary|default|danger"`、`icon="<lucide图标名>"`、`title="<确认弹窗标题，最多30字>"`
 - 结束行必须是单独一行 `:::`
 
 示例：
@@ -708,6 +726,18 @@ console.log("request_id:", requestId);
 console.log("final:", result);
 ```
 
+SDK 同时导出 ActionMotion 辅助函数（`buildActionHref` / `buildActionMarkdown` / `appendActionMarkdown`，也可通过 `ask4me-sdk/action-motion.js` 单独引入）：
+
+```js
+import { appendActionMarkdown } from "ask4me-sdk";
+
+const body = appendActionMarkdown(
+  "请确认部署",
+  { kind: "https", label: "查看变更", url: "https://example.com/diff?sig=1", paramPlace: "hash", icon: "globe" },
+  { kind: "scopen", label: "打开监控 App", package: "com.example.monitor", style: "default", icon: "external-link" }
+);
+```
+
 ## CLI（ask4me-cli）
 
 安装：
@@ -727,8 +757,8 @@ ask4me-cli -h http://localhost:8080 -k change-me --title 'Ask4Me' --body 'Please
 ```bash
 ask4me-cli -h https://your-domain.com -k a4m_trial2026_xxxxxxxxxxxxxxxx \
   --title '审批' --body '请确认发布' \
-  --notify-sendkey 'SCT...'
-# 也可以用可重复的 --apprise-url 'schan://...'
+  --notify-sendkey 'scx-...' --action-motion
+# 也支持 sctp... / SCT...，或可重复的 --apprise-url 'schan://...'
 ```
 
 ## 从源码编译（可选）
